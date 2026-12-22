@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>متابعة التغذية</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #0b1220;
+    --card: #141d2e;
+    --card-2: #1b2740;
+    --accent: #3b82f6;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --bad: #f87171;
+    --text: #e8eefc;
+    --muted: #8a97b3;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, "Segoe UI", Tahoma, sans-serif;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh; padding: 16px 14px 90px;
+  }
+  .wrap { max-width: 460px; margin: 0 auto; display: grid; gap: 14px; }
+  .card { background: var(--card); border-radius: var(--radius); padding: 18px; }
+  h2 { font-size: 1.05rem; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  h2 .day { font-size: .78rem; font-weight: 400; color: var(--muted); }
+  .muted { color: var(--muted); font-size: .9rem; }
+
+  /* Goal setup */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+  input, select {
+    width: 100%; padding: 11px 12px; border-radius: 12px; border: 1px solid #26324d;
+    background: var(--card-2); color: var(--text); font: inherit; font-size: .95rem;
+  }
+  input:focus, select:focus { outline: 2px solid rgba(59,130,246,.5); outline-offset: 1px; }
+  .goal-select { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .goal-select button {
+    padding: 10px 6px; border-radius: 12px; border: 1px solid #26324d;
+    background: var(--card-2); color: var(--text); font: inherit; cursor: pointer; font-size: .9rem;
+  }
+  .goal-select button.active { border-color: var(--accent); background: rgba(59,130,246,.18); }
+  .primary {
+    width: 100%; margin-top: 14px; padding: 13px; border: 0; border-radius: 14px;
+    background: var(--accent); color: #fff; font: inherit; font-weight: 700; cursor: pointer;
+  }
+  .err { color: var(--bad); }
+
+  /* Calorie ring + macros */
+  .summary { display: flex; align-items: center; gap: 18px; }
+  .ring { width: 108px; height: 108px; flex: 0 0 108px; }
+  .ring-text { font-size: 1.25rem; font-weight: 700; fill: var(--text); }
+  .ring-text.over { fill: var(--bad); }
+  .ring-sub { font-size: .7rem; fill: var(--muted); }
+  .macros { flex: 1; display: grid; gap: 10px; min-width: 0; }
+  .bar-label { display: flex; justify-content: space-between; font-size: .8rem; margin-bottom: 5px; gap: 6px; }
+  @media (max-width: 360px) {
+    .bar-label { display: block; }
+    .bar-label > span:last-child { display: block; margin-top: 2px; }
+    .summary { gap: 12px; }
+    .ring { width: 92px; height: 92px; flex: 0 0 92px; }
+  }
+  .bar-label .over { color: var(--bad); font-weight: 700; }
+  .bar { height: 8px; background: var(--card-2); border-radius: 99px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s ease; }
+  .bar > span.over { background: var(--bad); }
+  .eaten { margin-top: 14px; font-size: .85rem; color: var(--muted); text-align: center; }
+  .eaten b { color: var(--text); }
+
+  /* Tasks */
+  .task {
+    display: flex; align-items: center; gap: 12px; padding: 12px;
+    border-radius: 14px; background: var(--card-2); margin-bottom: 8px; font-size: .95rem;
+  }
+  .task .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warn); flex: 0 0 10px; }
+  .task.done .dot { background: var(--ok); }
+  .task.done { opacity: .75; }
+  .task.warn .dot { background: var(--bad); }
+
+  /* Meals */
+  .meal-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .meal-form .full { grid-column: 1 / -1; }
+  .meal-form button {
+    grid-column: 1 / -1; border: 0; border-radius: 12px; background: var(--accent);
+    color: #fff; font: inherit; font-weight: 700; padding: 12px; cursor: pointer;
+  }
+  .meal-list { margin-top: 12px; display: grid; gap: 8px; }
+  .meal {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 10px 12px; border-radius: 12px; background: var(--card-2); font-size: .9rem;
+  }
+  .meal .mm { color: var(--muted); font-size: .78rem; display: block; margin-top: 2px; }
+  .meal button { background: none; border: 0; color: var(--muted); font-size: 1.1rem; cursor: pointer; padding: 4px 6px; }
+  .meal button:hover { color: var(--bad); }
+
+  .bottom-note { text-align: center; font-size: .8rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Goal -->
+  <div class="card" id="goalCard">
+    <h2>هدفك اليومي</h2>
+    <div class="grid2">
+      <div><label for="age">السن</label><input id="age" type="text" inputmode="numeric" autocomplete="off" value="25"></div>
+      <div><label for="weight">الوزن (كجم)</label><input id="weight" type="text" inputmode="decimal" autocomplete="off" value="70"></div>
+      <div><label for="height">الطول (سم)</label><input id="height" type="text" inputmode="numeric" autocomplete="off" value="170"></div>
+      <div>
+        <label for="sex">النوع</label>
+        <select id="sex"><option value="m">ذكر</option><option value="f">أنثى</option></select>
+      </div>
+      <div class="full" style="grid-column:1/-1">
+        <label for="activity">النشاط اليومي</label>
+        <select id="activity">
+          <option value="1.2">قليل — قاعد معظم اليوم</option>
+          <option value="1.4">متوسط — مشي وحركة عادية</option>
+          <option value="1.7">عالي — تمرين أو شغل بدني</option>
+        </select>
+      </div>
+    </div>
+    <div class="goal-select" id="goalButtons">
+      <button type="button" data-goal="lose">خسارة وزن</button>
+      <button type="button" data-goal="maintain" class="active">ثبات</button>
+      <button type="button" data-goal="gain">بناء عضل</button>
+    </div>
+    <button class="primary" id="saveGoal" type="button">احسب هدفي</button>
+    <p class="muted" id="goalInfo" style="margin-top:10px" aria-live="polite"></p>
+  </div>
+
+  <!-- Summary -->
+  <div class="card">
+    <h2><span>النهاردة</span><span class="day" id="dayLabel"></span></h2>
+    <div class="summary">
+      <svg class="ring" viewBox="0 0 120 120" aria-label="السعرات المتبقية">
+        <circle cx="60" cy="60" r="50" fill="none" stroke="#1b2740" stroke-width="10"/>
+        <circle id="ringArc" cx="60" cy="60" r="50" fill="none" stroke="#3b82f6" stroke-width="10"
+          stroke-linecap="round" stroke-dasharray="314" stroke-dashoffset="314" transform="rotate(-90 60 60)"
+          style="transition: stroke-dashoffset .5s ease, stroke .3s ease"/>
+        <text x="60" y="56" text-anchor="middle" class="ring-text" id="ringNum">0</text>
+        <text x="60" y="74" text-anchor="middle" class="ring-sub" id="ringSub">من 2000</text>
+      </svg>
+      <div class="macros">
+        <div><div class="bar-label"><span>بروتين</span><span id="pTxt">0 / 0 جم</span></div><div class="bar"><span id="pBar"></span></div></div>
+        <div><div class="bar-label"><span>كربوهيدرات</span><span id="cTxt">0 / 0 جم</span></div><div class="bar"><span id="cBar"></span></div></div>
+        <div><div class="bar-label"><span>دهون</span><span id="fTxt">0 / 0 جم</span></div><div class="bar"><span id="fBar"></span></div></div>
+      </div>
+    </div>
+    <div class="eaten" id="eatenLine"></div>
+  </div>
+
+  <!-- Tasks -->
+  <div class="card">
+    <h2>مهام اليوم</h2>
+    <div id="tasks"></div>
+  </div>
+
+  <!-- Meals -->
+  <div class="card">
+    <h2>سجّل وجبة</h2>
+    <div class="meal-form">
+      <div class="full"><label for="mName">اسم الأكلة</label><input id="mName" maxlength="60" placeholder="مثلاً: فول وطعمية"></div>
+      <div><label for="mCal">سعرات</label><input id="mCal" type="text" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+      <div><label for="mProt">بروتين (جم)</label><input id="mProt" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+      <div><label for="mCarb">كارب (جم)</label><input id="mCarb" type="text" inputmode="decimal" autocomplete="off" placeholder="اختياري"></div>
+      <div><label for="mFat">دهون (جم)</label><input id="mFat" type="text" inputmode="decimal" autocomplete="off" placeholder="اختياري"></div>
+      <button id="addMeal" type="button">أضف الوجبة</button>
+    </div>
+    <p class="muted err" id="mealMsg" style="margin-top:8px;display:none" aria-live="polite"></p>
+    <div class="meal-list" id="mealList"></div>
+    <p class="muted" id="mealEmpty" style="margin-top:10px">لسه مسجلتش أي وجبة النهارده.</p>
+  </div>
+
+  <p class="bottom-note">بياناتك بتتحفظ على الجهاز بتاعك — اليوم بيرجع صفر بعد نص الليل</p>
+</div>
+
+<script>
+  'use strict';
+
+  var KEY = 'nutrition-tracker-v1';
+  var GOALS = {
+    lose:     { factor: 0.8,  protPerKg: 2.0, label: 'عجز 500 سعرة' },
+    maintain: { factor: 1.0,  protPerKg: 1.6, label: 'ثبات الوزن' },
+    gain:     { factor: 1.15, protPerKg: 1.8, label: 'فائض 300 سعرة' }
+  };
+  var LIMITS = { age: [12, 90], weight: [30, 250], height: [120, 230] };
+
+  /* ---------- helpers ---------- */
+  function localDate(d) {
+    d = d || new Date();
+    var m = ('0' + (d.getMonth() + 1)).slice(-2), day = ('0' + d.getDate()).slice(-2);
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+  // Arabic-Indic (٠-٩) and Persian (۰-۹) digits -> Latin, so +value never gives NaN
+  function digits(v) {
+    return String(v == null ? '' : v)
+      .replace(/[\u0660-\u0669]/g, function (c) { return String(c.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (c) { return String(c.charCodeAt(0) - 0x06F0); })
+      .replace(/[،,\u066B]/g, '.')      /* Arabic decimal separator -> . */
+      .replace(/[\s\u066C\u00A0]/g, ''); /* thousands separator / spaces -> gone */
+  }
+  function num(v, min, max) {
+    var n = parseFloat(digits(v));
+    if (!isFinite(n)) return null;
+    if (n < min) n = min;
+    if (n > max) n = max;
+    return n;
+  }
+  function round(n, d) {
+    var f = Math.pow(10, d || 0);
+    return Math.round(n * f) / f;
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  /* ---------- state ---------- */
+  function defaults() {
+    return {
+      v: 2,
+      date: localDate(),
+      goal: 'maintain',
+      profile: { age: 25, weight: 70, height: 170, sex: 'm', activity: 1.4 },
+      targets: { cal: 2000, prot: 110, carb: 250, fat: 65 },
+      computed: false,
+      meals: []
+    };
+  }
+  function load() {
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { raw = null; }
+    var s = defaults();
+    if (!raw || typeof raw !== 'object') return s;
+    // merge: keeps old saved data (v1) working, fills anything missing
+    if (raw.goal && GOALS[raw.goal]) s.goal = raw.goal;
+    if (raw.profile && typeof raw.profile === 'object') {
+      ['age', 'weight', 'height'].forEach(function (k) {
+        var n = num(raw.profile[k], LIMITS[k][0], LIMITS[k][1]);
+        if (n !== null) s.profile[k] = n;
+      });
+      if (raw.profile.sex === 'f' || raw.profile.sex === 'm') s.profile.sex = raw.profile.sex;
+      var a = num(raw.profile.activity, 1.1, 2.0);
+      if (a !== null) s.profile.activity = a;
+    }
+    if (raw.targets && typeof raw.targets === 'object') {
+      ['cal', 'prot', 'carb', 'fat'].forEach(function (k) {
+        var n = num(raw.targets[k], 0, 20000);
+        if (n !== null) s.targets[k] = n;
+      });
+      s.computed = true;
+    }
+    if (Array.isArray(raw.meals)) {
+      s.meals = raw.meals.filter(function (m) { return m && typeof m.name === 'string'; }).map(function (m) {
+        return {
+          id: m.id || ('m' + Math.random().toString(36).slice(2)),
+          name: String(m.name).slice(0, 60),
+          cal: num(m.cal, 0, 10000) || 0,
+          prot: num(m.prot, 0, 1000) || 0,
+          carb: num(m.carb, 0, 1000) || 0,
+          fat: num(m.fat, 0, 1000) || 0
+        };
+      });
+    }
+    s.date = (typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.date)) ? raw.date : localDate();
+    return s;
+  }
+  var state = load();
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+  /* new day: keep profile + targets, clear the day's meals */
+  var dayRolled = false;
+  function checkDay() {
+    var t = localDate();
+    if (state.date !== t) {
+      state.date = t;
+      state.meals = [];
+      save();
+      dayRolled = true;
+    }
+  }
+  checkDay();
+
+  /* ---------- targets ---------- */
+  // Mifflin-St Jeor BMR, then TDEE with the chosen activity factor
+  function computeTargets(p, goal) {
+    var bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'm' ? 5 : -161);
+    var tdee = bmr * p.activity;
+    var cal = Math.max(1000, Math.round((tdee * GOALS[goal].factor) / 10) * 10);
+    var prot = Math.round(p.weight * GOALS[goal].protPerKg);
+    var fat = Math.round((cal * 0.27) / 9);
+    var carb = Math.max(0, Math.round((cal - prot * 4 - fat * 9) / 4));
+    return { cal: cal, prot: prot, carb: carb, fat: fat };
+  }
+
+  /* ---------- elements ---------- */
+  var el = {
+    age: document.getElementById('age'),
+    weight: document.getElementById('weight'),
+    height: document.getElementById('height'),
+    sex: document.getElementById('sex'),
+    activity: document.getElementById('activity'),
+    saveGoal: document.getElementById('saveGoal'),
+    goalInfo: document.getElementById('goalInfo'),
+    goalButtons: document.getElementById('goalButtons'),
+    dayLabel: document.getElementById('dayLabel'),
+    ringArc: document.getElementById('ringArc'),
+    ringNum: document.getElementById('ringNum'),
+    ringSub: document.getElementById('ringSub'),
+    tasks: document.getElementById('tasks'),
+    mealList: document.getElementById('mealList'),
+    mealEmpty: document.getElementById('mealEmpty'),
+    mealMsg: document.getElementById('mealMsg'),
+    eatenLine: document.getElementById('eatenLine'),
+    mName: document.getElementById('mName'),
+    mCal: document.getElementById('mCal'),
+    mProt: document.getElementById('mProt'),
+    mCarb: document.getElementById('mCarb'),
+    mFat: document.getElementById('mFat'),
+    addMeal: document.getElementById('addMeal')
+  };
+
+  /* ---------- profile form ---------- */
+  function fillProfile() {
+    el.age.value = state.profile.age;
+    el.weight.value = state.profile.weight;
+    el.height.value = state.profile.height;
+    el.sex.value = state.profile.sex;
+    // pick the closest activity option
+    var best = el.activity.options[0].value, diff = 9;
+    for (var i = 0; i < el.activity.options.length; i++) {
+      var d = Math.abs(parseFloat(el.activity.options[i].value) - state.profile.activity);
+      if (d < diff) { diff = d; best = el.activity.options[i].value; }
+    }
+    el.activity.value = best;
+    state.profile.activity = parseFloat(best);
+  }
+  function markGoalButtons() {
+    var bs = el.goalButtons.querySelectorAll('button');
+    for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('active', bs[i].dataset.goal === state.goal);
+  }
+  el.goalButtons.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-goal]');
+    if (!b) return;
+    state.goal = b.dataset.goal;
+    save();
+    markGoalButtons();
+    if (state.computed) { // recompute right away so the ring matches the new goal
+      state.targets = computeTargets(state.profile, state.goal);
+      save();
+      render();
+    }
+  });
+  function strictNum(v, lo, hi) { // null when out of range, so nothing is silently changed
+    var n = parseFloat(digits(v));
+    if (!isFinite(n) || n < lo || n > hi) return null;
+    return n;
+  }
+  el.saveGoal.addEventListener('click', function () {
+    var age = strictNum(el.age.value, LIMITS.age[0], LIMITS.age[1]);
+    var weight = strictNum(el.weight.value, LIMITS.weight[0], LIMITS.weight[1]);
+    var height = strictNum(el.height.value, LIMITS.height[0], LIMITS.height[1]);
+    if (age === null || weight === null || height === null) {
+      el.goalInfo.className = 'err';
+      el.goalInfo.textContent = 'راجع الأرقام: السن 12–90، الوزن 30–250 كجم، الطول 120–230 سم.';
+      return;
+    }
+    state.profile = { age: round(age), weight: round(weight, 1), height: round(height), sex: el.sex.value === 'f' ? 'f' : 'm', activity: parseFloat(el.activity.value) };
+    state.targets = computeTargets(state.profile, state.goal);
+    state.computed = true;
+    fillProfile();
+    save();
+    el.goalInfo.className = 'muted';
+    render();
+  });
+
+  /* ---------- meals ---------- */
+  el.addMeal.addEventListener('click', function () {
+    var name = String(el.mName.value || '').trim().slice(0, 60);
+    var cal = num(el.mCal.value, 0, 10000) || 0;
+    var prot = num(el.mProt.value, 0, 1000) || 0;
+    var carb = num(el.mCarb.value, 0, 1000) || 0;
+    var fat = num(el.mFat.value, 0, 1000) || 0;
+    if (!name) {
+      showMealMsg('اكتب اسم الأكلة الأول.');
+      el.mName.focus();
+      return;
+    }
+    if (!cal && !prot && !carb && !fat) {
+      showMealMsg('اكتب سعرات الوجبة أو واحد من الماكروز.');
+      el.mCal.focus();
+      return;
+    }
+    state.meals.push({ id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name, cal: cal, prot: prot, carb: carb, fat: fat });
+    el.mName.value = ''; el.mCal.value = ''; el.mProt.value = ''; el.mCarb.value = ''; el.mFat.value = '';
+    showMealMsg('');
+    save();
+    render();
+    el.mName.focus();
+  });
+  function showMealMsg(t) {
+    el.mealMsg.textContent = t || '';
+    el.mealMsg.style.display = t ? 'block' : 'none';
+  }
+  function removeMeal(id) {
+    state.meals = state.meals.filter(function (m) { return m.id !== id; });
+    save();
+    render();
+  }
+  window.removeMeal = removeMeal; // inline onclick
+
+  /* ---------- render ---------- */
+  function setBar(key, value, target) {
+    var pct = target ? Math.min(value / target, 1) * 100 : 0;
+    var over = target > 0 && value > target;
+    var bar = document.getElementById(key + 'Bar');
+    var txt = document.getElementById(key + 'Txt');
+    bar.style.width = pct + '%';
+    bar.classList.toggle('over', over);
+    txt.classList.toggle('over', over);
+    txt.textContent = round(value, 1) + ' / ' + target + ' جم' + (over ? ' +' + round(value - target, 1) : '');
+  }
+
+  function render() {
+    checkDay();
+    var t = state.targets;
+    var sum = state.meals.reduce(function (a, m) {
+      return { cal: a.cal + m.cal, prot: a.prot + m.prot, carb: a.carb + m.carb, fat: a.fat + m.fat };
+    }, { cal: 0, prot: 0, carb: 0, fat: 0 });
+
+    var left = t.cal - sum.cal;
+    var over = left < 0;
+    var pct = t.cal > 0 ? Math.min(sum.cal / t.cal, 1) : 0;
+
+    // ring: over target is shown in red with the over amount, not a silent zero
+    el.ringArc.style.strokeDashoffset = 314 * (1 - pct);
+    el.ringArc.style.stroke = over ? 'var(--bad)' : 'var(--accent)';
+    el.ringNum.textContent = over ? '+' + Math.abs(left) : left;
+    el.ringNum.classList.toggle('over', over);
+    el.ringSub.textContent = over ? 'زيادة ' + Math.abs(left) : 'متبقي من ' + t.cal;
+    el.eatenLine.innerHTML = 'اكلت <b>' + round(sum.cal) + '</b> من <b>' + t.cal + '</b> سعرة' +
+      (over ? ' — <span class="err">تخطيت بـ ' + Math.abs(left) + '</span>' : ' — فاضل <b>' + left + '</b>');
+
+    setBar('p', sum.prot, t.prot);
+    setBar('c', sum.carb, t.carb);
+    setBar('f', sum.fat, t.fat);
+
+    // day label
+    var d = new Date(state.date + 'T12:00:00');
+    var days = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+    el.dayLabel.textContent = days[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth() + 1);
+
+    // tasks — all of them come from real data
+    var tasks = [];
+    if (!state.meals.length) tasks.push({ text: 'سجّل أول وجبة النهارده', done: false });
+    else tasks.push({ text: 'سجّلت ' + state.meals.length + ' وجبة', done: true });
+    tasks.push({ text: 'وصّل لـ ' + t.prot + ' جم بروتين', done: sum.prot >= t.prot });
+    tasks.push({ text: 'كمّل ٣ وجبات على الأقل', done: state.meals.length >= 3 });
+    if (over) tasks.push({ text: 'تخطيت هدف السعرات بـ ' + Math.abs(left) + ' سعرة', done: false, warn: true });
+    else if (state.meals.length && pct >= 0.5) tasks.push({ text: 'نص الطريق! كمّل كده', done: true });
+    el.tasks.innerHTML = tasks.map(function (x) {
+      return '<div class="task ' + (x.done ? 'done ' : '') + (x.warn ? 'warn' : '') + '"><span class="dot"></span>' + esc(x.text) + '</div>';
+    }).join('');
+
+    // meals
+    el.mealList.innerHTML = state.meals.map(function (m) {
+      var macros = [];
+      if (m.prot) macros.push(m.prot + ' جم بروتين');
+      if (m.carb) macros.push(m.carb + ' جم كارب');
+      if (m.fat) macros.push(m.fat + ' جم دهون');
+      return '<div class="meal"><span>' + esc(m.name) + ' · ' + round(m.cal) + ' سعرة' +
+        (macros.length ? '<span class="mm">' + esc(macros.join(' · ')) + '</span>' : '') +
+        '</span><button type="button" aria-label="حذف ' + esc(m.name) + '" onclick="removeMeal(\'' + m.id + '\')">✕</button></div>';
+    }).join('');
+    el.mealEmpty.style.display = state.meals.length ? 'none' : 'block';
+
+    // goal line
+    if (state.computed) {
+      el.goalInfo.className = 'muted';
+      el.goalInfo.textContent = 'هدفك: ' + t.cal + ' سعرة يومياً (' + GOALS[state.goal].label + ') — بروتين ' + t.prot +
+        ' جم، كارب ' + t.carb + ' جم، دهون ' + t.fat + ' جم.';
+    }
+  }
+
+  /* ---------- boot ---------- */
+  if (!state.computed) {           // first run: make the ring match the fields instead of a bare 2000
+    state.targets = computeTargets(state.profile, state.goal);
+    state.computed = true;
+    save();
+  }
+  fillProfile();
+  markGoalButtons();
+  render();
+  if (dayRolled) {
+    dayRolled = false;
+    el.goalInfo.className = 'muted';
+    el.goalInfo.textContent = 'يوم جديد — الوجبات اتصفّرت، وهدفك زي ما هو.';
+  }
+  // if the page stays open past midnight, roll over as soon as it comes back
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { checkDay(); render(); }
+  });
+  setInterval(function () { if (state.date !== localDate()) { checkDay(); render(); } }, 60000);
+</script>
+</body>
+</html>
